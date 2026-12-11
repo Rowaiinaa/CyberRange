@@ -2,85 +2,119 @@
 
 Secure Software Development final project, Member 5 (testing and CI).
 Repository: https://github.com/Rowaiinaa/CyberRange
-Tested revision: `main` at commit `2f2dcef`.
+Tested revision: `main` at commit `93c5ab8`.
 
 ## 1. Scope
 
-The code review produced ten findings. Eight of them are fixed and merged: F1 SQL injection in login, F2 SQL injection in search, F3 privilege escalation through the profile role field, F4 flag replay, F5 access control on the team activity API and on challenge flag data, F6 debug mode, F7 demo passwords printed on the login page, and F8 hardcoded SECRET_KEY.
+The code review produced ten findings. Eight are fixed and merged: F1 SQL injection in login, F2 SQL injection in search, F3 privilege escalation through the profile role field, F4 flag replay, F5 access control on the team activity API and on challenge flag data, F6 debug mode, F7 demo passwords printed on the login page, and F8 hardcoded SECRET_KEY.
 
-This report covers the regression tests written for those eight fixes, the GitHub Actions workflow that runs them, and the result of an actual run.
+This report covers the regression suite in `tests/test_regression.py`, the fixtures in `tests/conftest.py`, the GitHub Actions workflows that run them, and the result of an actual run on a fresh clone.
 
-Three findings from the risk assessment are not fixed in this submission: F-03 path traversal in the challenge file download, F-06 XSS, and F-09 missing CSRF protection. No regression test was written for them, because such a test would fail against the current code. They are listed in section 7.
+Three findings from the risk assessment are not fixed in the code: F-03 path traversal in the challenge file download, F-06 XSS, and F-09 missing CSRF protection. They have no regression test, because a test that asserts the fixed behaviour would fail against the current code. Section 5 explains what that leaves uncovered.
 
 ## 2. Test framework and setup
 
-The suite uses pytest 8.3.4, which is already pinned in `requirements.txt`, and Flask's built-in test client. No server is started, no browser is involved, and no test uses the network.
+The suite uses pytest 8.3.4, which is pinned in `requirements.txt`, and Flask's built-in test client. No server is started, no browser is involved, and no test uses the network.
 
-Each test runs against a throwaway SQLite database created inside a temporary directory. A fixture points the application's `DATABASE` and `UPLOAD_FOLDER` configuration at that directory, sets a fixed test `SECRET_KEY` and enables `TESTING`, so the committed `instance/cyberrange.sqlite` is never modified and no test depends on data left behind by another. The schema and the demo rows are created by the application's own `setup()` function on the first request, so the fixture only has to provide an empty file.
+`tests/conftest.py` does three things:
 
-Authentication goes through the real `POST /login` route rather than writing to the session directly, which means every test also exercises the login path it depends on.
+- it puts the project root on `sys.path`, so `from app import app` resolves when pytest is started from the repository root;
+- the `client` fixture points `app.config["DATABASE"]` at a new SQLite file inside pytest's `tmp_path` for each test, sets `TESTING=True`, `PROPAGATE_EXCEPTIONS=False` and a fixed test `SECRET_KEY`, and restores the previous values afterwards. The committed `instance/cyberrange.sqlite` is never opened, and no test depends on data left by another. The schema and the demo rows are created by the application's own `setup()` on the first request;
+- the `login` fixture signs in through the real `POST /login` route with the demo credentials, so every authenticated test also exercises the login path.
 
-The tests live in one module, `tests/test_regression_findings.py`, and contain nine tests for eight findings. F5 has two tests because the fix closed two separate leaks: the team activity API and the challenge API.
+`PROPAGATE_EXCEPTIONS=False` matters: a crash inside a route returns a 500 response instead of raising into the test, which is how several injection tests detect the problem.
 
-## 3. Results
+The repository root also contains an empty `conftest.py`. It only marks the project root for pytest; the import path is handled explicitly in `tests/conftest.py`.
 
-Command: `python -m pytest -v`, run on a clean virtual environment built from `requirements.txt`.
+`tests/test_regression.py` holds 27 test functions. Two of them are parametrized with three payloads each, so pytest collects 31 tests from that file. `tests/test_smoke.py` adds one more, for a total of 32.
 
-Result: **10 passed, 0 failed in 7.17 s**. That is the nine regression tests plus the pre-existing `tests/test_smoke.py`.
+Of the 31 in the regression module, 20 assert a fixed finding (from 16 functions) and 11 assert that normal behaviour still works.
 
-| Finding | Route or function under test | Regression test | What it asserts | Result |
-|---|---|---|---|---|
-| F1 SQL injection in login | `POST /login`, `login()` | `test_f1_login_rejects_sql_injection` | A UNION payload that injects a fake admin row, and the classic `' OR '1'='1' --` tautology, both leave the client unauthenticated. A wrong password is still rejected. Valid credentials still log in and `/api/me` returns the right user. | PASSED |
-| F2 SQL injection in search | `GET /search`, `search()` | `test_f2_search_rejects_sql_injection` | A UNION payload returns no rows at all, because the search term is now treated as literal text. Password hashes are not reachable through the query, a stray quote does not produce a 500, and a normal search for "Cookie" still finds the "Cookie Crumbs" challenge. | PASSED |
-| F3 Privilege escalation via profile role | `POST /profile`, `profile()`; `GET /api/me`; `GET /manage` | `test_f3_profile_update_ignores_role` | Posting `role=admin` as the player maya leaves the stored role as `player`, `/manage` still returns 403, and the legitimate email change sent in the same request is applied. | PASSED |
-| F4 Flag replay awards points repeatedly | `POST /submit/<id>`, `submit()`; `GET /leaderboard/<cid>` | `test_f4_replaying_a_flag_awards_points_once` | Submitting the correct flag twice records both attempts but creates exactly one solve row with 100 points, and the leaderboard shows 100 for the team, not 200. | PASSED |
-| F5 Other teams' activity readable | `GET /api/team/<tid>/activity`, `api_team_activity()` | `test_f5_team_activity_api_is_restricted` | maya gets 403 for another team's activity and 200 for her own team. The response no longer includes the `submitted_flag` field. An admin keeps access to any team. | PASSED |
-| F5 Flag data exposed in challenge API | `GET /api/challenge/<cid>`, `api_challenge()` | `test_f5_challenge_api_does_not_expose_flag_data` | The challenge JSON has no `flag_hash` field, and an unpublished challenge (id 3) returns 404 instead of its content. | PASSED |
-| F6 Debug mode enabled | Module configuration and the `app.run()` call in `app.py` | `test_f6_debug_mode_is_off` | `app.debug` is False, and no `app.run(...)` call in `app.py` passes `debug=True`. | PASSED |
-| F7 Demo passwords on the login page | `GET /login`, `login()` GET branch | `test_f7_login_page_does_not_show_demo_passwords` | None of the four demo passwords appear in the page, the "Demo:" block is gone, and the login form itself still renders. | PASSED |
-| F8 Hardcoded SECRET_KEY | Module level configuration in `app.py` | `test_f8_secret_key_is_not_hardcoded` | The key is not the old literal. Two fresh processes generate two different keys of at least 32 characters, which proves the key is random and not merely a new constant. A key supplied through the `SECRET_KEY` environment variable is still honoured. | PASSED |
+## 3. Result of the run
 
-The full pytest output is included with this report as `pytest-run.txt`.
+A fresh clone of `main` at `93c5ab8`, a fresh virtual environment built from `requirements.txt`, and:
 
-## 4. Confirming these are real regression tests
+```
+python -m pytest -q
+................................                                         [100%]
+32 passed in 24.86s
+```
 
-A test that passes both before and after a fix proves nothing. The same module was therefore also run against the original vulnerable starter, commit `4816abc`, which is the state of the project before any of the fixes were merged.
+32 collected, 32 passed, 0 failed, 0 skipped, on Python 3.10.12 with pytest 8.3.4. The suite runs offline and takes about 25 seconds.
 
-Result on the vulnerable code: **9 failed, 1 passed**.
+### 3.1 What each security test asserts
 
-All nine regression tests fail before the fixes and pass after them. The single test that passes in both runs is the pre-existing smoke test, which only checks that the login page returns 200. The failure messages name the behaviour that was missing, for example "SQL injection in /login created an authenticated session", "profile update escalated the role to admin", "replaying a correct flag created a second solve", and "login page still prints a demo password".
+| Finding | Test | What it asserts |
+|---|---|---|
+| F1 login SQL injection | `test_f1_login_sql_injection_is_not_possible[a']`, `[' OR '1'='1]`, `[admin'--]` | Each payload is posted as the username with a wrong password. The response is 200 with "Invalid credentials" and no `user_id` in the session. |
+| F2 search SQL injection | `test_f2_search_quote_does_not_crash[a']`, `[x' --]`, `[%']` | A quote in the search term returns 200 instead of a server error. |
+| F2 | `test_f2_search_injection_does_not_return_extra_rows` | `zzz' OR 1=1 --` returns 200 with no challenge links, so the injected condition cannot match every row. |
+| F3 privilege escalation | `test_f3_player_cannot_make_themselves_admin` | The player omar gets 403 from `/manage`, posts `role=admin` to `/profile`, still gets 403, and the stored role is still `player`. |
+| F3 | `test_f3_profile_page_has_no_role_field` | The profile form no longer offers a role input. |
+| F4 flag replay | `test_f4_same_flag_scores_only_once` | The correct flag submitted twice shows "already solved" the second time, creates one solve row, and the team total stays at 100. |
+| F5 team activity | `test_f5_other_team_activity_is_forbidden` | A member of team 2 gets 403 for team 1's activity API. |
+| F5 | `test_f5_own_team_and_admin_can_read_activity` | A member gets 200 for their own team and an admin gets 200 for any team, so the fix did not over-restrict. |
+| F5 | `test_f5_activity_does_not_leak_submitted_flags` | The activity JSON has no `submitted_flag` field. |
+| F5 challenge API | `test_f5_challenge_api_hides_flag_hash_and_unpublished` | `/api/challenge/1` returns no `flag_hash` and no `file_name`, and the unpublished challenge 3 returns 404. |
+| F6 debug mode | `test_f6_debug_mode_is_off` | `app.debug` is False, and the text `debug=True` does not appear in `app.py` with whitespace removed. |
+| F6 | `test_f6_debug_console_is_not_exposed` | `/console` returns 404. |
+| F7 demo passwords | `test_f7_login_page_does_not_show_demo_passwords` | The login page contains none of the four demo passwords and no "Demo:" block. |
+| F8 SECRET_KEY | `test_f8_secret_key_is_not_hardcoded` | Two fresh processes produce two different keys, neither is the old literal, and the key is at least 32 characters. |
+| F8 | `test_f8_secret_key_comes_from_environment_when_set` | A key supplied through the `SECRET_KEY` environment variable is the key the app uses. |
+| F8 | `test_f8_session_cookie_is_httponly_and_samesite` | The session cookie carries `HttpOnly` and `SameSite=Lax`. |
 
-One detail worth recording: the password hashes in the running application use Werkzeug's current default scheme (`scrypt`), not `pbkdf2`. The tests do not depend on the scheme; F2 checks for either prefix, and the other tests never inspect a hash.
+### 3.2 What the behaviour tests assert
 
-## 5. How to run the suite
+Eleven tests check that the fixes did not break the application: a valid login redirects to the dashboard, a wrong password is rejected, login by email still works, `/dashboard` and `/api/me` require a session, a normal search finds "Cookie Crumbs", the first correct flag awards 100 points, a wrong flag awards nothing, two different teams can each solve the same challenge, a profile email update is stored, admin and author can open `/manage`, and a player can open the challenge API.
+
+## 4. The same suite against the unfixed code
+
+A regression test only proves something if it fails before the fix. The same test files were copied onto the original vulnerable starter, commit `4816abc`, and run:
+
+```
+14 failed, 18 passed in 25.63s
+```
+
+The 14 failures cover all eight findings: one F1 case, three F2 cases, both F3 tests, the F4 test, three F5 tests, one F6 test, the F7 test, and two F8 tests.
+
+Six security tests pass on the vulnerable code as well, and that is expected:
+
+- two F1 payloads. The vulnerable login builds the query by string formatting, but it still verifies the password with `check_password_hash`, so a tautology alone does not authenticate. The `a'` payload does fail, because it makes the query invalid and the request returns 500.
+- one F2 payload (`x' --`), which produces valid SQL and therefore no error.
+- F5 own team and admin access, because the vulnerable code returned data to everyone.
+- F6 `/console` 404, because the route never existed.
+- F8 the environment override, because the vulnerable code already read `SECRET_KEY` from the environment before falling back to the hardcoded value.
+
+## 5. What the suite does not cover
+
+- **F-03 path traversal** in `/challenge-file/<path:filename>`. The route joins the requested name onto the upload directory without normalisation. It is still open, so a test asserting the fixed behaviour would fail.
+- **F-06 XSS.** The search term is reflected into the page unescaped and challenge descriptions render with `|safe`. Still open.
+- **F-09 CSRF.** No state-changing form carries an anti-CSRF token. Still open.
+
+Routes with no test at all: `/register`, `/team/join`, `/team/<id>`, `/competition/<id>`, `/challenge/<id>`, `/leaderboard/<cid>`, `/manage/new`, `/manage/announcement`, and the file download route. The tests also do not exercise concurrency: the flag replay test submits the same flag twice in sequence, not in parallel.
+
+The tests run against the Flask test client, not a live server, so deployment-level settings such as proxy headers, TLS and cookie `Secure` flags are outside their reach.
+
+## 6. How to run the suite
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-pytest -v
+pytest -q
 ```
 
-The suite runs offline and takes about seven seconds. No server has to be started, and the committed database is left untouched. Running `pytest` without `-v` executes the same tests.
+`pytest -v` lists each test. No server needs to be started and the committed database is not modified.
 
-## 6. Continuous integration
+## 7. Continuous integration
 
-`.github/workflows/tests.yml` runs on every push and every pull request. It checks out the repository, installs Python 3.12, installs the pinned dependencies from `requirements.txt` with the pip cache enabled, and runs `python -m pytest -v`. A failing test fails the job, so a pull request that breaks a fix cannot show a green check. The workflow declares read-only access to repository contents.
+`.github/workflows/tests.yml` runs on every push and every pull request. It checks out the repository, sets up Python 3.12, installs `requirements.txt` and runs `pytest -q`. A failing test fails the check. On the tested revision, `93c5ab8`, the workflow completed successfully, and it also passed on the pull request that introduced the suite.
 
-The repository already contained a minimal version of this workflow. The delivered file is the same job with the pip cache, a pinned interpreter version and explicit permissions added. Either version runs the suite; the delivered one can replace the existing file without other changes.
+`.github/workflows/security-review.yml` is the second workflow. It runs on pull request events (opened, synchronize, reopened, ready_for_review), runs the security review agent in `security_agent/`, writes the report into the job summary and uploads `security_reports/` as an artifact. It completed successfully on the pull request that added it. It does not run on pushes to `main`, by design, because it reviews a change rather than a snapshot. Both workflows declare `contents: read` for the review job and never write to the repository.
 
-## 7. Findings that have no regression test
+## 8. Limits
 
-These three are open in the code, so a test written today would fail:
-
-- **F-03 Path traversal in file download.** `/challenge-file/<path:filename>` joins the requested name onto the upload directory without normalising it, so `..` segments can reach files outside that directory.
-- **F-06 XSS.** The search term is reflected into the page without escaping, and challenge descriptions are rendered with `|safe`.
-- **F-09 Missing CSRF protection.** The state-changing forms (profile update, flag submission, team join, challenge creation) carry no anti-CSRF token.
-
-When any of these is fixed, a test can be added to the same module following the pattern used for F1 to F8: assert the attack fails and assert the normal feature still works.
-
-## 8. Limits of this suite
-
-- The tests cover the fixed behaviour of the eight findings and the authentication path they use. They do not cover every route in the application; the existing smoke test remains the only check on the rest of the interface.
-- The F8 test starts two short Python processes to show that the key differs per process. This adds about a second to the run.
-- A few assertions depend on the current HTML structure (the leaderboard row and the login form field names). A template redesign would mean updating those assertions, not the security behaviour they check.
+- The suite covers the fixed behaviour of the eight findings and the paths those tests touch. It is not a full test suite for the application.
+- Tests depend on the current templates in a few places: the login form fields, the flash messages ("Invalid credentials", "already solved", "Points added", "Incorrect flag"), and the JSON field names of the two APIs. A redesign would need those assertions updated, not the security behaviour they check.
+- The F8 tests start short Python processes to read the key from a fresh interpreter, which adds a few seconds to the run.
+- There is no coverage measurement configured, so the "what is not covered" list above comes from reading the routes, not from a coverage report.
