@@ -1,12 +1,27 @@
+# False-positive records for the CyberRange Security Review Agent.
+#
+# A record suppresses one exact finding: same fingerprint, same file, same rule.
+# Records are written by a reviewer with the agent's --record-false-positive
+# option, which requires --approved-by and --reason. The agent never creates a
+# record on its own, and a record without a reviewer name is ignored.
+#
+# This file starts empty on purpose. Add a record only when a reviewer has
+# actually read the finding and decided it is not a real issue:
+#
+#   python -m security_agent.cli --record-false-positive <fingerprint> \
+#     --approved-by "reviewer name" --reason "why this is not an issue" \
+#     --expires 2027-01-31
+#
+# Fields:
+#   fingerprint  hash of category, file and the exact code line
+#   rule         scanner rule id the record is scoped to
+#   file         path the record is scoped to
+#   snippet      the code line, for the human reading this file
+#   reason       why this is not a real issue
+#   approved_by  reviewer who made the decision (required)
+#   approved_at  date the decision was made
+#   expires      last day the record applies (YYYY-MM-DD); omit for no expiry
+#   scope        free text describing how narrow the decision is
+
 version: 1
-records:
-- fingerprint: 5caff073d79fa0fb
-  rule: B602
-  file: app.py
-  snippet: app.py:357 `SAFE_PROBE = subprocess.run("echo ready", shell=True, check=False)`
-  reason: The shell command is the constant 'echo ready'; no request data reaches
-    it, so an attacker cannot influence what runs.
-  approved_by: demo reviewer (sample record, not a real approval)
-  approved_at: '2026-12-11'
-  expires: '2026-12-31'
-  scope: exact code line in app.py only
+records: []
