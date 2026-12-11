@@ -310,16 +310,19 @@ def api_me():
 @app.route("/api/challenge/<int:cid>")
 @login_required
 def api_challenge(cid):
-    c=db().execute("SELECT * FROM challenges WHERE id=?",(cid,)).fetchone()
-    if not c: abort(404)
-    return jsonify(dict(c))
+        c=db().execute("SELECT id,title,category,description,points,hint FROM challenges WHERE id=? AND is_published=1",(cid,)).fetchone()
+        if not c: abort(404)
+        return jsonify(dict(c))
 
 @app.route("/api/team/<int:tid>/activity")
 @login_required
 def api_team_activity(tid):
-    rows=db().execute("""SELECT submissions.id,users.username,submissions.submitted_flag,
+    member=db().execute("SELECT 1 FROM members WHERE team_id=? AND user_id=?",(tid,session["user_id"])).fetchone()
+    if not member and session.get("role")!="admin": abort(403)
+    rows=db().execute("""SELECT submissions.id,users.username,
       submissions.is_correct,submissions.submitted_at FROM submissions JOIN users
-      ON users.id=submissions.user_id WHERE submissions.team_id=? ORDER BY submissions.id DESC""",(tid,)).fetchall()
+      ON users.id=submissions.user_id WHERE submissions.team_id=? ORDER BY submissions.id
+DESC""",(tid,)).fetchall()
     return jsonify([dict(r) for r in rows])
 
 if __name__=="__main__":
