@@ -3,12 +3,12 @@ import sys
 
 import pytest
 
-# Make the project root importable so `from app import app` works under pytest.
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from app import app  # noqa: E402
+from app import app  
 
 DEMO_PASSWORDS = {
     "admin": "AdminPass!2026",
@@ -23,15 +23,22 @@ def client(tmp_path):
     """Test client backed by a brand-new SQLite file, so tests never share state."""
     old_db = app.config["DATABASE"]
     old_key = app.config["SECRET_KEY"]
+    old_testing = app.config.get("TESTING")
+    old_propagate = app.config.get("PROPAGATE_EXCEPTIONS")
     app.config.update(
         TESTING=True,
-        PROPAGATE_EXCEPTIONS=False,  # a crash returns 500 instead of raising
+        PROPAGATE_EXCEPTIONS=False, 
         SECRET_KEY="test-only-secret",
         DATABASE=str(tmp_path / "test.sqlite"),
     )
     with app.test_client() as c:
         yield c
-    app.config.update(DATABASE=old_db, SECRET_KEY=old_key)
+    app.config.update(
+        DATABASE=old_db,
+        SECRET_KEY=old_key,
+        TESTING=old_testing,
+        PROPAGATE_EXCEPTIONS=old_propagate,
+    )
 
 
 @pytest.fixture
