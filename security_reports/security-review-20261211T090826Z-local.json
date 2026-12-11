@@ -1,0 +1,470 @@
+{
+  "metadata": {
+    "tool": "CyberRange Security Review Agent",
+    "version": "1.0.0",
+    "generated_at": "2026-12-11T09:08:26Z",
+    "repository": "https://github.com/Rowaiinaa/CyberRange.git",
+    "repository_path": "/tmp/cyberrange",
+    "base": "main",
+    "head": "demo/pr-security-review",
+    "base_sha": "2f2dcef2ff99dadfefe7d9f0b673a48936ee13fe",
+    "head_sha": "b9d0a68d98bd06930a36b9dec118f4316d3ced56",
+    "pr_number": null,
+    "pr_title": "demo: add legacy export and ops status endpoints",
+    "slug": "local",
+    "semgrep_config": "/tmp/cyberrange/security_agent/rules/semgrep.yml"
+  },
+  "summary": {
+    "files_reviewed": 1,
+    "files": [
+      "app.py"
+    ],
+    "lines_added": 32,
+    "findings": 5,
+    "by_severity": {
+      "Critical": 1,
+      "High": 1,
+      "Medium": 2,
+      "Low": 0,
+      "Info": 1
+    },
+    "suppressed": 1,
+    "not_reported_outside_diff": 23,
+    "skipped_files": []
+  },
+  "scanners": [
+    {
+      "scanner": "bandit",
+      "status": "ok",
+      "note": "",
+      "command": "/tmp/venv/bin/python -m bandit -f json -q app.py",
+      "duration_s": 0.18,
+      "findings": 5,
+      "stderr_excerpt": ""
+    },
+    {
+      "scanner": "semgrep",
+      "status": "ok",
+      "note": "",
+      "command": "/tmp/venv/bin/semgrep --config /tmp/cyberrange/security_agent/rules/semgrep.yml --json --metrics=off --quiet --no-git-ignore app.py",
+      "duration_s": 1.69,
+      "findings": 7,
+      "stderr_excerpt": ""
+    },
+    {
+      "scanner": "pip-audit",
+      "status": "ok",
+      "note": "",
+      "command": "/tmp/venv/bin/python -m pip_audit -r requirements.txt -f json --progress-spinner off",
+      "duration_s": 6.57,
+      "findings": 50,
+      "stderr_excerpt": "Found 50 known vulnerabilities in 6 packages\n"
+    }
+  ],
+  "false_positive_records": {
+    "file": "/tmp/cyberrange/security_agent/false_positives.yml",
+    "note": "1 record(s) loaded from false_positives.yml"
+  },
+  "findings": [
+    {
+      "id": "CR-001",
+      "title": "OS command injection in ops_status()",
+      "file": "app.py",
+      "line": 346,
+      "end_line": 346,
+      "severity": "Critical",
+      "confidence": "High",
+      "confidence_reason": "2 scanners agree and the code context confirms the data flow",
+      "category": "OS command injection",
+      "cwe": "CWE-78",
+      "stride": {
+        "category": "Elevation of Privilege",
+        "reasoning": "The process is started through a shell and part of the command comes from the request, so the attacker can append their own shell syntax. Code that runs with the web server's operating system rights is a direct step from a web request to the host, which is Elevation of Privilege."
+      },
+      "validation": {
+        "verdict": "confirmed",
+        "notes": "The command is built from request data and executed through a shell.",
+        "function": "ops_status()",
+        "sources": [
+          "request.args"
+        ]
+      },
+      "evidence": [
+        "app.py:346 `output = subprocess.check_output(probe, shell=True, text=True)`",
+        "enclosing function ops_status() spans lines 344-347",
+        "request data read in this function: request.args"
+      ],
+      "impact": "Remote command execution as the account running the Flask process: reading files, credentials and the SQLite database, or pivoting to the rest of the host.",
+      "remediation": "Do not use shell=True. Pass an argument list and validate the input against an allowlist, for example subprocess.run([\"uptime\"], check=True).",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B602",
+          "message": "subprocess call with shell=True identified, security issue.",
+          "severity": "HIGH"
+        },
+        {
+          "scanner": "semgrep",
+          "rule": "tmp.cyberrange.security_agent.rules.cyberrange-shell-true",
+          "message": "A subprocess is started through a shell, so shell syntax in the command runs.",
+          "severity": "ERROR"
+        }
+      ],
+      "review_status": "Needs human review",
+      "fingerprint": "88eeb2db9edc41de"
+    },
+    {
+      "id": "CR-002",
+      "title": "SQL injection in legacy_export()",
+      "file": "app.py",
+      "line": 335,
+      "end_line": 336,
+      "severity": "High",
+      "confidence": "High",
+      "confidence_reason": "2 scanners agree and the code context confirms the data flow",
+      "category": "SQL injection",
+      "cwe": "CWE-89",
+      "stride": {
+        "category": "Tampering",
+        "reasoning": "The SQL text is assembled from request data instead of being passed as a bound parameter, so the attacker controls part of the statement the database executes. That lets them change rows in the database (Tampering) and read rows they were never meant to see (Information Disclosure, recorded as a secondary impact)."
+      },
+      "validation": {
+        "verdict": "confirmed",
+        "notes": "A formatted string is passed to the database together with request-controlled data.",
+        "function": "legacy_export()",
+        "sources": [
+          "request.args"
+        ]
+      },
+      "evidence": [
+        "app.py:335 `query = \"SELECT * FROM submissions WHERE team_id = %s\" % team_id`",
+        "enclosing function legacy_export() spans lines 333-339",
+        "request data read in this function: request.args"
+      ],
+      "impact": "An authenticated player can change the WHERE clause of the query to return other teams' rows, or stack further statements depending on the driver. Against the login query the same flaw allows authentication as another user.",
+      "remediation": "Pass the value as a bound parameter and keep the SQL text constant, for example db().execute(\"SELECT ... WHERE team_id = ?\", (team_id,)). Never use %, f-strings, .format() or concatenation to build a query.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B608",
+          "message": "Possible SQL injection vector through string-based query construction.",
+          "severity": "MEDIUM"
+        },
+        {
+          "scanner": "semgrep",
+          "rule": "tmp.cyberrange.security_agent.rules.cyberrange-sql-string-format",
+          "message": "Request data reaches a SQL statement that is assembled with string formatting instead of bound parameters.",
+          "severity": "ERROR"
+        }
+      ],
+      "review_status": "Needs human review",
+      "fingerprint": "fa90878bd8bd3e2e"
+    },
+    {
+      "id": "CR-003",
+      "title": "Path traversal in file handling in legacy_file()",
+      "file": "app.py",
+      "line": 353,
+      "end_line": 354,
+      "severity": "Medium",
+      "confidence": "Medium",
+      "confidence_reason": "1 scanner(s) reported it and the code context confirms the data flow",
+      "category": "Path traversal in file handling",
+      "cwe": "CWE-22",
+      "stride": {
+        "category": "Information Disclosure",
+        "reasoning": "A request-controlled name is joined onto a server directory without normalisation, so the path can leave that directory. The effect is reading files the user should not reach, which is Information Disclosure."
+      },
+      "validation": {
+        "verdict": "confirmed",
+        "notes": "A request-controlled name is joined onto a server path without normalisation.",
+        "function": "legacy_file()",
+        "sources": []
+      },
+      "evidence": [
+        "app.py:353 `path = os.path.join(app.config[\"UPLOAD_FOLDER\"], filename)`",
+        "enclosing function legacy_file() spans lines 352-354",
+        "Flask route arguments (URL path values): filename"
+      ],
+      "impact": "A player can download files outside the uploads directory, for example the SQLite database that holds every flag hash and password hash.",
+      "remediation": "Resolve the path, confirm it stays inside the upload directory, and only then send it; reject anything else with 404. os.path.basename alone is not enough on its own if nested directories are allowed.",
+      "scanner_refs": [
+        {
+          "scanner": "semgrep",
+          "rule": "tmp.cyberrange.security_agent.rules.cyberrange-path-traversal",
+          "message": "A request-controlled name is joined onto a server path and sent or opened without normalisation, so it can leave the intended directory.",
+          "severity": "ERROR"
+        }
+      ],
+      "review_status": "Needs human review",
+      "fingerprint": "af947f0792ae7e8f"
+    },
+    {
+      "id": "CR-004",
+      "title": "Vulnerable dependency: requests 2.19.0 (5 advisories)",
+      "file": "requirements.txt",
+      "line": 4,
+      "end_line": 4,
+      "severity": "Medium",
+      "confidence": "Medium",
+      "confidence_reason": "1 scanner(s) reported it and the code context confirms the data flow",
+      "category": "Vulnerable dependency",
+      "cwe": "CWE-1104",
+      "stride": {
+        "category": "Elevation of Privilege",
+        "reasoning": "requests 2.19.0 is pinned in requirements.txt, and the advisory range covers that version. A pinned package version has a published advisory. The advisory describes the component that fails, so the STRIDE category follows from it; where the advisory allows remote code execution or session theft the effect is Elevation of Privilege or Spoofing, and the primary category chosen here is the more severe of the two."
+      },
+      "validation": {
+        "verdict": "confirmed",
+        "notes": "The pinned version is inside the affected range of a published advisory.",
+        "function": "module scope",
+        "sources": []
+      },
+      "evidence": [
+        "requirements.txt:4 `requests==2.19.0`"
+      ],
+      "impact": "Depends on the advisory: session leakage, denial of service or code execution.",
+      "remediation": "Upgrade to a fixed version listed in the finding and re-run the tests.",
+      "scanner_refs": [
+        {
+          "scanner": "pip-audit",
+          "rule": "PYSEC-2018-28",
+          "message": "The Requests package before 2.20.0 for Python sends an HTTP Authorization header to an http URI upon receiving a same-hostname https-to-http redirect, which makes it easier for remote attackers to discover credentials by sniffing the network.",
+          "severity": "UNKNOWN"
+        },
+        {
+          "scanner": "pip-audit",
+          "rule": "PYSEC-2023-74",
+          "message": "### Impact  Since Requests v2.3.0, Requests has been vulnerable to potentially leaking `Proxy-Authorization` headers to destination servers, specifically during redirects to an HTTPS origin. This is a product of how `rebuild_proxies` is used to recompute and [reattach the `Proxy-Authorization` header](https://github.com/psf/requests/blob/f2629e9e3c7ce3c3c8c025bcd8db551101cbc773/requests/sessions.py#L319-L328) to requests when redirected. Note this behavior has _only_ been observed to affect proxied requests when credentials are supplied in the URL user information component (e.g. `https://user",
+          "severity": "UNKNOWN"
+        },
+        {
+          "scanner": "pip-audit",
+          "rule": "PYSEC-2026-1873",
+          "message": "When using a `requests.Session`, if the first request to a given origin is made with `verify=False`, TLS certificate verification may remain disabled for all subsequent requests to that origin, even if `verify=True` is explicitly specified later.  This occurs because the underlying connection is reused from the session's connection pool, causing the initial TLS verification setting to persist for the lifetime of the pooled connection. As a result, applications may unintentionally send requests without certificate verification, leading to potential man-in-the-middle attacks and compromised conf",
+          "severity": "UNKNOWN"
+        },
+        {
+          "scanner": "pip-audit",
+          "rule": "PYSEC-2026-1872",
+          "message": "### Impact  Due to a URL parsing issue, Requests releases prior to 2.32.4 may leak .netrc credentials to third parties for specific maliciously-crafted URLs.  ### Workarounds For older versions of Requests, use of the .netrc file can be disabled with `trust_env=False` on your Requests Session ([docs](https://requests.readthedocs.io/en/latest/api/#requests.Session.trust_env)).  ### References https://github.com/psf/requests/pull/6965 https://seclists.org/fulldisclosure/2025/Jun/2",
+          "severity": "UNKNOWN"
+        },
+        {
+          "scanner": "pip-audit",
+          "rule": "PYSEC-2026-2275",
+          "message": "### Impact The `requests.utils.extract_zipped_paths()` utility function uses a predictable filename when extracting files from zip archives into the system temporary directory. If the target file already exists, it is reused without validation. A local attacker with write access to the temp directory could pre-create a malicious file that would be loaded in place of the legitimate one.  ### Affected usages **Standard usage of the Requests library is not affected by this vulnerability.** Only applications that call `extract_zipped_paths()` directly are impacted.  ### Remediation Upgrade to at l",
+          "severity": "UNKNOWN"
+        }
+      ],
+      "review_status": "Needs human review",
+      "fingerprint": "50c8839d0799cb97"
+    },
+    {
+      "id": "CR-005",
+      "title": "Consider possible security implications associated with the subprocess module",
+      "file": "app.py",
+      "line": 1,
+      "end_line": 1,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-78",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "module scope",
+        "sources": []
+      },
+      "evidence": [
+        "app.py:1 `import os, sqlite3, secrets, subprocess`"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B404",
+          "message": "Consider possible security implications associated with the subprocess module.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "e7825b6ea681b32b"
+    }
+  ],
+  "suppressed": [
+    {
+      "title": "OS command injection",
+      "file": "app.py",
+      "line": 357,
+      "fingerprint": "5caff073d79fa0fb",
+      "record": {
+        "fingerprint": "5caff073d79fa0fb",
+        "rule": "B602",
+        "file": "app.py",
+        "snippet": "app.py:357 `SAFE_PROBE = subprocess.run(\"echo ready\", shell=True, check=False)`",
+        "reason": "The shell command is the constant 'echo ready'; no request data reaches it, so an attacker cannot influence what runs.",
+        "approved_by": "demo reviewer (sample record, not a real approval)",
+        "approved_at": "2026-12-11",
+        "expires": "2026-12-31",
+        "scope": "exact code line in app.py only"
+      }
+    }
+  ],
+  "out_of_scope": {
+    "count": 23,
+    "items": [
+      {
+        "scanner": "semgrep",
+        "rule": "tmp.cyberrange.security_agent.rules.cyberrange-path-traversal",
+        "file": "app.py",
+        "line": 256
+      },
+      {
+        "scanner": "semgrep",
+        "rule": "tmp.cyberrange.security_agent.rules.cyberrange-path-traversal",
+        "file": "app.py",
+        "line": 258
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2026-1377",
+        "file": "requirements.txt",
+        "line": 1
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2026-2151",
+        "file": "requirements.txt",
+        "line": 1
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2026-2046",
+        "file": "requirements.txt",
+        "line": 2
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2026-2044",
+        "file": "requirements.txt",
+        "line": 2
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2026-2320",
+        "file": "requirements.txt",
+        "line": 2
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2026-4312",
+        "file": "requirements.txt",
+        "line": 2
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2026-1845",
+        "file": "requirements.txt",
+        "line": 3
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2024-60",
+        "file": "requirements.txt",
+        "line": 1
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2026-215",
+        "file": "requirements.txt",
+        "line": 1
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2019-133",
+        "file": "requirements.txt",
+        "line": 1
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2019-132",
+        "file": "requirements.txt",
+        "line": 1
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2020-148",
+        "file": "requirements.txt",
+        "line": 1
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2026-1995",
+        "file": "requirements.txt",
+        "line": 1
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2023-192",
+        "file": "requirements.txt",
+        "line": 1
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2023-207",
+        "file": "requirements.txt",
+        "line": 1
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2023-212",
+        "file": "requirements.txt",
+        "line": 1
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2026-1999",
+        "file": "requirements.txt",
+        "line": 1
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2026-1994",
+        "file": "requirements.txt",
+        "line": 1
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2026-1996",
+        "file": "requirements.txt",
+        "line": 1
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2026-141",
+        "file": "requirements.txt",
+        "line": 1
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2026-4177",
+        "file": "requirements.txt",
+        "line": 1
+      }
+    ]
+  },
+  "not_scanned": [],
+  "human_review": {
+    "required": true,
+    "status": "pending",
+    "reviewer": null,
+    "reviewed_at": null
+  }
+}

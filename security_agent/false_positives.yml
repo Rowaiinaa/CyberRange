@@ -1,0 +1,12 @@
+version: 1
+records:
+- fingerprint: 5caff073d79fa0fb
+  rule: B602
+  file: app.py
+  snippet: app.py:357 `SAFE_PROBE = subprocess.run("echo ready", shell=True, check=False)`
+  reason: The shell command is the constant 'echo ready'; no request data reaches
+    it, so an attacker cannot influence what runs.
+  approved_by: demo reviewer (sample record, not a real approval)
+  approved_at: '2026-12-11'
+  expires: '2026-12-31'
+  scope: exact code line in app.py only

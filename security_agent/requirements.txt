@@ -1,0 +1,6 @@
+# Scanners used by security_agent/. The application's own requirements.txt is
+# installed separately; this file is only for the review tooling.
+bandit>=1.7
+semgrep>=1.45
+pip-audit>=2.6
+PyYAML>=6.0
