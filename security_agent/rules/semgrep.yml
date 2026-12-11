@@ -1,0 +1,109 @@
+# Semgrep rules used by the CyberRange Security Review Agent.
+#
+# They are kept in the repository so the review does not depend on a network
+# fetch from the Semgrep registry during CI. Each rule maps to a canonical
+# category and CWE that the agent's analysis module understands.
+rules:
+  - id: cyberrange-sql-string-format
+    mode: taint
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Request data reaches a SQL statement that is assembled with string
+      formatting instead of bound parameters.
+    metadata:
+      category: SQL Injection
+      cwe:
+        - "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"
+      source: security_agent/rules/semgrep.yml
+    pattern-sources:
+      - pattern: request.args.get(...)
+      - pattern: request.args[...]
+      - pattern: request.form.get(...)
+      - pattern: request.form[...]
+      - pattern: request.values.get(...)
+      - pattern: request.view_args
+      - patterns:
+          - pattern-inside: |
+              @$APP.route(...)
+              def $VIEW(..., $ARG, ...):
+                ...
+          - focus-metavariable: $ARG
+    pattern-sinks:
+      - pattern: $DB.execute(...)
+      - pattern: $DB.executemany(...)
+      - pattern: $DB.executescript(...)
+    pattern-sanitizers:
+      - pattern: $DB.execute($SQL, $PARAMS)
+
+  - id: cyberrange-path-traversal
+    mode: taint
+    languages: [python]
+    severity: ERROR
+    message: >-
+      A request-controlled name is joined onto a server path and sent or opened
+      without normalisation, so it can leave the intended directory.
+    metadata:
+      category: Path Traversal
+      cwe:
+        - "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"
+      source: security_agent/rules/semgrep.yml
+    pattern-sources:
+      - pattern: request.args.get(...)
+      - pattern: request.args[...]
+      - pattern: request.form.get(...)
+      - pattern: request.view_args
+      - patterns:
+          - pattern-inside: |
+              @$APP.route(...)
+              def $VIEW(..., $ARG, ...):
+                ...
+          - focus-metavariable: $ARG
+    pattern-sinks:
+      - pattern: os.path.join(...)
+      - pattern: send_file(...)
+      - pattern: open(...)
+    pattern-sanitizers:
+      - pattern: werkzeug.utils.secure_filename(...)
+      - pattern: os.path.basename(...)
+
+  - id: cyberrange-shell-true
+    languages: [python]
+    severity: ERROR
+    message: A subprocess is started through a shell, so shell syntax in the command runs.
+    metadata:
+      category: OS Command Injection
+      cwe:
+        - "CWE-78: Improper Neutralization of Special Elements used in an OS Command"
+      source: security_agent/rules/semgrep.yml
+    pattern-either:
+      - pattern: subprocess.run(..., shell=True, ...)
+      - pattern: subprocess.call(..., shell=True, ...)
+      - pattern: subprocess.check_output(..., shell=True, ...)
+      - pattern: subprocess.Popen(..., shell=True, ...)
+
+  - id: cyberrange-debug-enabled
+    languages: [python]
+    severity: ERROR
+    message: The Flask application is started with the Werkzeug debugger enabled.
+    metadata:
+      category: Security Misconfiguration
+      cwe:
+        - "CWE-489: Active Debug Code"
+      source: security_agent/rules/semgrep.yml
+    pattern-either:
+      - pattern: $APP.run(..., debug=True, ...)
+      - pattern: $APP.debug = True
+
+  - id: cyberrange-hardcoded-secret
+    languages: [python]
+    severity: ERROR
+    message: A secret is written into source code instead of being loaded from the environment.
+    metadata:
+      category: Hardcoded Credentials
+      cwe:
+        - "CWE-798: Use of Hard-coded Credentials"
+      source: security_agent/rules/semgrep.yml
+    pattern-either:
+      - pattern: $APP.config["SECRET_KEY"] = "..."
+      - pattern: $APP.secret_key = "..."
