@@ -48,7 +48,7 @@ The suite is 75 tests collected from 66 test functions:
 | `tests/test_csrf.py` | 26 | 31 | F-09 |
 | `tests/test_smoke.py` | 1 | 1 | the login page renders |
 
-The difference between functions and tests comes from three parametrized functions: `test_f1_login_sql_injection_is_not_possible` (3 payloads), `test_f2_search_quote_does_not_crash` (3), `test_public_forms_contain_token` (2), `test_login_rejects_missing_or_bad_token` (3) and `test_other_unsafe_methods_checked` (3).
+The difference between functions and tests comes from five parametrized functions: `test_f1_login_sql_injection_is_not_possible` (3 payloads), `test_f2_search_quote_does_not_crash` (3), `test_public_forms_contain_token` (2), `test_login_rejects_missing_or_bad_token` (3) and `test_other_unsafe_methods_checked` (3).
 
 ## 3. Result of the run
 
