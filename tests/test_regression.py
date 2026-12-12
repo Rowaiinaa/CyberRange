@@ -267,3 +267,93 @@ def test_f03_upload_filename_is_sanitised(client, login, tmp_path):
         assert (uploads / "evil.txt").exists()
     finally:
         app.config["UPLOAD_FOLDER"] = old
+
+
+def _announce(client, title, body):
+    return client.post("/manage/announcement", data={"title": title, "body": body})
+
+
+def _new_challenge(client, title, description):
+    client.post("/manage/new", data={"title": title, "category": "web", "description": description,
+                                     "points": "10", "flag": "flag{x}", "hint": "h"})
+    return query("SELECT MAX(id) FROM challenges")[0][0]
+
+
+def test_f06_search_input_is_escaped(client, login):
+    login("maya")
+    r = client.get("/search", query_string={"q": "<script>alert(1)</script>"})
+    assert b"<script>alert(1)</script>" not in r.data
+    assert b"&lt;script&gt;" in r.data
+
+
+def test_f06_search_cannot_break_out_of_attribute(client, login):
+    login("maya")
+    r = client.get("/search", query_string={"q": "'><img src=x onerror=alert(1)>"})
+    assert b"<img src=x" not in r.data
+
+
+def test_f06_search_does_not_evaluate_template_syntax(client, login):
+    login("maya")
+    r = client.get("/search", query_string={"q": "{{1234*5}}"})
+    assert b"{{1234*5}}" in r.data
+    assert b"6170" not in r.data
+
+
+def test_f06_announcement_is_escaped_on_dashboard(client, login):
+    login("sara")
+    _announce(client, "<script>alert(1)</script>", "<img src=x onerror=alert(2)>")
+    r = client.get("/dashboard")
+    assert b"<script>alert(1)</script>" not in r.data
+    assert b"<img src=x" not in r.data
+    assert b"&lt;script&gt;" in r.data
+
+
+def test_f06_announcement_template_syntax_is_not_evaluated(client, login):
+    login("sara")
+    _announce(client, "{{1234*5}}", "{{config}}")
+    r = client.get("/dashboard")
+    assert b"{{1234*5}}" in r.data
+    assert b"SECRET_KEY" not in r.data
+
+
+def test_f06_challenge_description_is_escaped(client, login):
+    login("sara")
+    cid = _new_challenge(client, "<b>title</b>", "<script>alert(1)</script>")
+    for url in (f"/challenge/{cid}", "/competition/1", "/manage", "/search?q=title"):
+        r = client.get(url)
+        assert b"<script>alert(1)</script>" not in r.data, url
+        assert b"<b>title</b>" not in r.data, url
+
+
+def test_f06_challenge_description_template_syntax_is_not_evaluated(client, login):
+    login("sara")
+    cid = _new_challenge(client, "t", "{{1234*5}}")
+    r = client.get(f"/challenge/{cid}")
+    assert b"{{1234*5}}" in r.data
+    assert b"6170" not in r.data
+
+
+def test_f06_team_name_is_escaped(client, login):
+    login("maya")
+    import sqlite3 as _sql
+    conn = _sql.connect(app.config["DATABASE"])
+    conn.execute("UPDATE teams SET name='<script>alert(1)</script>' WHERE id=1")
+    conn.commit()
+    conn.close()
+    for url in ("/team/1", "/leaderboard/1"):
+        r = client.get(url)
+        assert b"<script>alert(1)</script>" not in r.data, url
+
+
+def test_f06_pages_still_show_normal_content(client, login):
+    login("maya")
+    dash = client.get("/dashboard")
+    assert b"Welcome to Winter CTF" in dash.data
+    comp = client.get("/competition/1")
+    assert b"Cookie Crumbs" in comp.data
+    board = client.get("/leaderboard/1")
+    assert b"NullPointers" in board.data
+    team = client.get("/team/1")
+    assert b"NullPointers" in team.data and b"maya" in team.data
+    chal = client.get("/challenge/1")
+    assert b"Cookie Crumbs" in chal.data and b"Inspect how identity" in chal.data
