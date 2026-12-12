@@ -16,7 +16,7 @@ from app import app
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OLD_DEFAULT_KEY = "cyberrange-dev-secret-change-me"
-FLAG_COOKIE_CRUMBS = "flag{cookie_crumbs}"  # challenge 1, 100 points (seed data)
+FLAG_COOKIE_CRUMBS = "flag{cookie_crumbs}"  
 
 
 def query(sql, args=()):
@@ -32,7 +32,6 @@ def submit(client, challenge_id, flag):
     return client.post(f"/submit/{challenge_id}", data={"flag": flag}, follow_redirects=True)
 
 
-# --------------------------------------------------------------------------- F1
 @pytest.mark.parametrize("payload", ["a'", "' OR '1'='1", "admin'--"])
 def test_f1_login_sql_injection_is_not_possible(client, payload):
     r = client.post("/login", data={"identity": payload, "password": "wrong"})
@@ -42,7 +41,6 @@ def test_f1_login_sql_injection_is_not_possible(client, payload):
         assert "user_id" not in s
 
 
-# --------------------------------------------------------------------------- F2
 @pytest.mark.parametrize("payload", ["a'", "x' --", "%'"])
 def test_f2_search_quote_does_not_crash(client, login, payload):
     login("maya")
@@ -57,7 +55,6 @@ def test_f2_search_injection_does_not_return_extra_rows(client, login):
     assert b"/challenge/" not in r.data, "injected condition must not match every row"
 
 
-# --------------------------------------------------------------------------- F3
 def test_f3_player_cannot_make_themselves_admin(client, login):
     login("omar")
     assert client.get("/manage").status_code == 403
@@ -72,7 +69,6 @@ def test_f3_profile_page_has_no_role_field(client, login):
     assert b"name=role" not in r.data
 
 
-# --------------------------------------------------------------------------- F4
 def test_f4_same_flag_scores_only_once(client, login):
     login("maya")
     submit(client, 1, FLAG_COOKIE_CRUMBS)
@@ -82,14 +78,13 @@ def test_f4_same_flag_scores_only_once(client, login):
     assert query("SELECT SUM(points_awarded) FROM solves WHERE team_id=1")[0][0] == 100
 
 
-# --------------------------------------------------------------------------- F5
 def test_f5_other_team_activity_is_forbidden(client, login):
-    login("omar")  # member of team 2
+    login("omar")  
     assert client.get("/api/team/1/activity").status_code == 403
 
 
 def test_f5_own_team_and_admin_can_read_activity(client, login):
-    login("maya")  # member of team 1
+    login("maya")  
     assert client.get("/api/team/1/activity").status_code == 200
     client.get("/logout")
     login("admin")
@@ -112,10 +107,9 @@ def test_f5_challenge_api_hides_flag_hash_and_unpublished(client, login):
     body = r.get_json()
     assert "flag_hash" not in body
     assert "file_name" not in body
-    assert client.get("/api/challenge/3").status_code == 404  # unpublished
+    assert client.get("/api/challenge/3").status_code == 404  
 
 
-# --------------------------------------------------------------------------- F6
 def test_f6_debug_mode_is_off():
     assert app.debug is False
     with open(os.path.join(ROOT, "app.py"), encoding="utf-8") as f:
@@ -126,7 +120,6 @@ def test_f6_debug_console_is_not_exposed(client):
     assert client.get("/console").status_code == 404
 
 
-# --------------------------------------------------------------------------- F7
 def test_f7_login_page_does_not_show_demo_passwords(client):
     r = client.get("/login")
     assert r.status_code == 200
@@ -134,7 +127,6 @@ def test_f7_login_page_does_not_show_demo_passwords(client):
         assert secret not in r.data
 
 
-# --------------------------------------------------------------------------- F8
 def _secret_key_from_fresh_process(extra_env=None):
     env = {k: v for k, v in os.environ.items() if k != "SECRET_KEY"}
     env.update(extra_env or {})
@@ -164,7 +156,6 @@ def test_f8_session_cookie_is_httponly_and_samesite(client, login):
     assert "SameSite=Lax" in cookie
 
 
-# ------------------------------------------- existing functionality still works
 def test_valid_login_redirects_to_dashboard(client, login):
     r = login("maya")
     assert r.status_code == 302 and r.headers["Location"].endswith("/dashboard")
@@ -232,3 +223,47 @@ def test_player_can_open_own_challenge_api(client, login):
     login("maya")
     body = client.get("/api/challenge/1").get_json()
     assert body["title"] == "Cookie Crumbs" and body["points"] == 100
+
+
+def _use_temp_uploads(tmp_path):
+    uploads = tmp_path / "uploads"
+    uploads.mkdir()
+    (tmp_path / "secret.txt").write_text("top secret")
+    (uploads / "ok.txt").write_text("hello")
+    old = app.config["UPLOAD_FOLDER"]
+    app.config["UPLOAD_FOLDER"] = str(uploads)
+    return uploads, old
+
+
+def test_f03_download_cannot_escape_upload_folder(client, login, tmp_path):
+    uploads, old = _use_temp_uploads(tmp_path)
+    try:
+        login("maya")
+        assert client.get("/challenge-file/..%2fsecret.txt").status_code == 404
+        assert client.get("/challenge-file/../secret.txt").status_code == 404
+    finally:
+        app.config["UPLOAD_FOLDER"] = old
+
+
+def test_f03_normal_download_still_works(client, login, tmp_path):
+    uploads, old = _use_temp_uploads(tmp_path)
+    try:
+        login("maya")
+        r = client.get("/challenge-file/ok.txt")
+        assert r.status_code == 200 and r.data == b"hello"
+    finally:
+        app.config["UPLOAD_FOLDER"] = old
+
+
+def test_f03_upload_filename_is_sanitised(client, login, tmp_path):
+    import io
+    uploads, old = _use_temp_uploads(tmp_path)
+    try:
+        login("sara")
+        client.post("/manage/new", content_type="multipart/form-data", data={
+            "title": "t", "category": "c", "description": "d", "points": "10",
+            "flag": "flag{x}", "hint": "h", "file": (io.BytesIO(b"x"), "../evil.txt")})
+        assert not (tmp_path / "evil.txt").exists()
+        assert (uploads / "evil.txt").exists()
+    finally:
+        app.config["UPLOAD_FOLDER"] = old
