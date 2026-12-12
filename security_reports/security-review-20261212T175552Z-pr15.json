@@ -1,0 +1,2073 @@
+{
+  "metadata": {
+    "tool": "CyberRange Security Review Agent",
+    "version": "1.0.0",
+    "generated_at": "2026-12-12T17:55:52Z",
+    "repository": "https://github.com/Rowaiinaa/CyberRange",
+    "repository_path": "/home/runner/work/CyberRange/CyberRange",
+    "base": "729be2d70baed21d9bafb9d83876a17f43d6d552",
+    "head": "67bd3a1071fd7ee1df88814f208e0088f96ae806",
+    "base_sha": "729be2d70baed21d9bafb9d83876a17f43d6d552",
+    "head_sha": "67bd3a1071fd7ee1df88814f208e0088f96ae806",
+    "pr_number": "15",
+    "pr_title": "Fix CSRF (F-09)",
+    "slug": "pr15",
+    "semgrep_config": "/home/runner/work/CyberRange/CyberRange/security_agent/rules/semgrep.yml"
+  },
+  "summary": {
+    "files_reviewed": 4,
+    "files": [
+      "app.py",
+      "tests/conftest.py",
+      "tests/test_csrf.py",
+      "tests/test_regression.py"
+    ],
+    "lines_added": 288,
+    "findings": 40,
+    "by_severity": {
+      "Critical": 0,
+      "High": 0,
+      "Medium": 6,
+      "Low": 0,
+      "Info": 34
+    },
+    "suppressed": 0,
+    "not_reported_outside_diff": 73,
+    "skipped_files": []
+  },
+  "scanners": [
+    {
+      "scanner": "bandit",
+      "status": "ok",
+      "note": "",
+      "command": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m bandit -f json -q app.py tests/conftest.py tests/test_csrf.py tests/test_regression.py",
+      "duration_s": 0.24,
+      "findings": 130,
+      "stderr_excerpt": ""
+    },
+    {
+      "scanner": "semgrep",
+      "status": "ok",
+      "note": "",
+      "command": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/semgrep --config /home/runner/work/CyberRange/CyberRange/security_agent/rules/semgrep.yml --json --metrics=off --quiet --no-git-ignore app.py tests/conftest.py tests/test_csrf.py tests/test_regression.py",
+      "duration_s": 1.84,
+      "findings": 1,
+      "stderr_excerpt": ""
+    },
+    {
+      "scanner": "pip-audit",
+      "status": "ok",
+      "note": "",
+      "command": "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python -m pip_audit -r requirements.txt -f json --progress-spinner off",
+      "duration_s": 5.11,
+      "findings": 13,
+      "stderr_excerpt": "Found 13 known vulnerabilities in 3 packages\n"
+    }
+  ],
+  "false_positive_records": {
+    "file": "/home/runner/work/CyberRange/CyberRange/security_agent/false_positives.yml",
+    "note": "0 record(s) loaded from false_positives.yml"
+  },
+  "findings": [
+    {
+      "id": "CR-001",
+      "title": "Hardcoded secret in source in module scope",
+      "file": "tests/test_csrf.py",
+      "line": 74,
+      "end_line": 74,
+      "severity": "Medium",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Hardcoded secret in source",
+      "cwe": "CWE-798",
+      "stride": {
+        "category": "Spoofing",
+        "reasoning": "A secret that lives in the repository is known to everyone with read access to the code. If it signs sessions, the attacker can mint a valid session for another user, which is Spoofing of that user's identity."
+      },
+      "validation": {
+        "verdict": "needs_review",
+        "notes": "A credential-like name is assigned a non-literal value.",
+        "function": "module scope",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:74 `@pytest.mark.parametrize(\"data\", [{}, {\"csrf_token\": \"\"}, {\"csrf_token\": \"wrong\"}])`"
+      ],
+      "impact": "Anyone with the source can forge a session cookie or reuse the credential, which defeats authentication for every account.",
+      "remediation": "Load the secret from the environment or a secret store at start up and fail closed when it is missing. Rotate the exposed value.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B105",
+          "message": "Possible hardcoded password: ''",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "Needs human review",
+      "fingerprint": "998038c75a21e8f9"
+    },
+    {
+      "id": "CR-002",
+      "title": "Hardcoded secret in source in test_register_forged_creates_no_user()",
+      "file": "tests/test_csrf.py",
+      "line": 88,
+      "end_line": 88,
+      "severity": "Medium",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Hardcoded secret in source",
+      "cwe": "CWE-798",
+      "stride": {
+        "category": "Spoofing",
+        "reasoning": "A secret that lives in the repository is known to everyone with read access to the code. If it signs sessions, the attacker can mint a valid session for another user, which is Spoofing of that user's identity."
+      },
+      "validation": {
+        "verdict": "needs_review",
+        "notes": "A credential-like name is assigned a non-literal value.",
+        "function": "test_register_forged_creates_no_user()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:88 `r = client.post(\"/register\", data={\"username\": \"evilbob\", \"email\": \"e@e\", \"password\": \"longpassword\"})`",
+        "enclosing function test_register_forged_creates_no_user() spans lines 86-90"
+      ],
+      "impact": "Anyone with the source can forge a session cookie or reuse the credential, which defeats authentication for every account.",
+      "remediation": "Load the secret from the environment or a secret store at start up and fail closed when it is missing. Rotate the exposed value.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B105",
+          "message": "Possible hardcoded password: 'longpassword'",
+          "severity": "LOW"
+        },
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "Needs human review",
+      "fingerprint": "7ba194dda1fa2708"
+    },
+    {
+      "id": "CR-003",
+      "title": "Hardcoded secret in source in test_token_rotates_on_register()",
+      "file": "tests/test_csrf.py",
+      "line": 182,
+      "end_line": 182,
+      "severity": "Medium",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Hardcoded secret in source",
+      "cwe": "CWE-798",
+      "stride": {
+        "category": "Spoofing",
+        "reasoning": "A secret that lives in the repository is known to everyone with read access to the code. If it signs sessions, the attacker can mint a valid session for another user, which is Spoofing of that user's identity."
+      },
+      "validation": {
+        "verdict": "needs_review",
+        "notes": "A credential-like name is assigned a non-literal value.",
+        "function": "test_token_rotates_on_register()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:182 `r = client.post(\"/register\", data={\"username\": \"newuser\", \"email\": \"n@n\", \"password\": \"longpassword\", \"csrf_token\": pre})`",
+        "enclosing function test_token_rotates_on_register() spans lines 180-184"
+      ],
+      "impact": "Anyone with the source can forge a session cookie or reuse the credential, which defeats authentication for every account.",
+      "remediation": "Load the secret from the environment or a secret store at start up and fail closed when it is missing. Rotate the exposed value.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B105",
+          "message": "Possible hardcoded password: 'longpassword'",
+          "severity": "LOW"
+        },
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "Needs human review",
+      "fingerprint": "9184fda69bc35aac"
+    },
+    {
+      "id": "CR-004",
+      "title": "Hardcoded secret in source in test_f1_login_sql_injection_is_not_possible()",
+      "file": "tests/test_regression.py",
+      "line": 38,
+      "end_line": 38,
+      "severity": "Medium",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Hardcoded secret in source",
+      "cwe": "CWE-798",
+      "stride": {
+        "category": "Spoofing",
+        "reasoning": "A secret that lives in the repository is known to everyone with read access to the code. If it signs sessions, the attacker can mint a valid session for another user, which is Spoofing of that user's identity."
+      },
+      "validation": {
+        "verdict": "needs_review",
+        "notes": "A credential-like name is assigned a non-literal value.",
+        "function": "test_f1_login_sql_injection_is_not_possible()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_regression.py:38 `r = post_with_csrf(client, \"/login\", data={\"identity\": payload, \"password\": \"wrong\"})`",
+        "enclosing function test_f1_login_sql_injection_is_not_possible() spans lines 37-42"
+      ],
+      "impact": "Anyone with the source can forge a session cookie or reuse the credential, which defeats authentication for every account.",
+      "remediation": "Load the secret from the environment or a secret store at start up and fail closed when it is missing. Rotate the exposed value.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B105",
+          "message": "Possible hardcoded password: 'wrong'",
+          "severity": "LOW"
+        },
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "Needs human review",
+      "fingerprint": "8db7295adba904c6"
+    },
+    {
+      "id": "CR-005",
+      "title": "Hardcoded secret in source in test_wrong_password_is_rejected()",
+      "file": "tests/test_regression.py",
+      "line": 166,
+      "end_line": 166,
+      "severity": "Medium",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Hardcoded secret in source",
+      "cwe": "CWE-798",
+      "stride": {
+        "category": "Spoofing",
+        "reasoning": "A secret that lives in the repository is known to everyone with read access to the code. If it signs sessions, the attacker can mint a valid session for another user, which is Spoofing of that user's identity."
+      },
+      "validation": {
+        "verdict": "needs_review",
+        "notes": "A credential-like name is assigned a non-literal value.",
+        "function": "test_wrong_password_is_rejected()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_regression.py:166 `r = post_with_csrf(client, \"/login\", data={\"identity\": \"maya\", \"password\": \"nope\"})`",
+        "enclosing function test_wrong_password_is_rejected() spans lines 165-167"
+      ],
+      "impact": "Anyone with the source can forge a session cookie or reuse the credential, which defeats authentication for every account.",
+      "remediation": "Load the secret from the environment or a secret store at start up and fail closed when it is missing. Rotate the exposed value.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B105",
+          "message": "Possible hardcoded password: 'nope'",
+          "severity": "LOW"
+        },
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "Needs human review",
+      "fingerprint": "be0fe11abadb241a"
+    },
+    {
+      "id": "CR-006",
+      "title": "Hardcoded secret in source in test_login_by_email_still_works()",
+      "file": "tests/test_regression.py",
+      "line": 171,
+      "end_line": 171,
+      "severity": "Medium",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Hardcoded secret in source",
+      "cwe": "CWE-798",
+      "stride": {
+        "category": "Spoofing",
+        "reasoning": "A secret that lives in the repository is known to everyone with read access to the code. If it signs sessions, the attacker can mint a valid session for another user, which is Spoofing of that user's identity."
+      },
+      "validation": {
+        "verdict": "needs_review",
+        "notes": "A credential-like name is assigned a non-literal value.",
+        "function": "test_login_by_email_still_works()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_regression.py:171 `r = post_with_csrf(client, \"/login\", data={\"identity\": \"maya@cyberrange.local\", \"password\": \"MayaPass!2026\"})`",
+        "enclosing function test_login_by_email_still_works() spans lines 170-172"
+      ],
+      "impact": "Anyone with the source can forge a session cookie or reuse the credential, which defeats authentication for every account.",
+      "remediation": "Load the secret from the environment or a secret store at start up and fail closed when it is missing. Rotate the exposed value.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B105",
+          "message": "Possible hardcoded password: 'MayaPass!2026'",
+          "severity": "LOW"
+        },
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "Needs human review",
+      "fingerprint": "176a3f1d4bb8a2dd"
+    },
+    {
+      "id": "CR-007",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/conftest.py",
+      "line": 26,
+      "end_line": 28,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "post_with_csrf()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/conftest.py:26 `assert page.status_code == 200`",
+        "enclosing function post_with_csrf() spans lines 22-29"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "c9ace91b5fdc93bc"
+    },
+    {
+      "id": "CR-008",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/conftest.py",
+      "line": 65,
+      "end_line": 65,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "_login()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/conftest.py:65 `assert response.status_code == 302 and response.headers[\"Location\"].endswith(\"/dashboard\")`",
+        "enclosing function _login() spans lines 59-66"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "48b4aa2806cf3aed"
+    },
+    {
+      "id": "CR-009",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 27,
+      "end_line": 27,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "token_from()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:27 `assert m, \"no csrf_token field found in page\"`",
+        "enclosing function token_from() spans lines 25-28"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "8c60b76c7ea4383a"
+    },
+    {
+      "id": "CR-010",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 34,
+      "end_line": 34,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "login()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:34 `assert r.status_code == 302 and r.headers[\"Location\"].endswith(\"/dashboard\")`",
+        "enclosing function login() spans lines 31-35"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "50689fb23e272fa6"
+    },
+    {
+      "id": "CR-011",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 49,
+      "end_line": 49,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_public_forms_contain_token()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:49 `assert token_from(client.get(path))`",
+        "enclosing function test_public_forms_contain_token() spans lines 48-49"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "fbbc3e423882795c"
+    },
+    {
+      "id": "CR-012",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 58,
+      "end_line": 58,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_every_post_form_has_token()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:58 `assert 'name=\"csrf_token\"' in form, f\"{path}: POST form without token\"`",
+        "enclosing function test_every_post_form_has_token() spans lines 52-58"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "fd510f84f263bfff"
+    },
+    {
+      "id": "CR-013",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 64,
+      "end_line": 64,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_get_forms_do_not_get_token()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:64 `assert \"csrf_token\" not in html.split(\"<nav>\")[0] + html.split(\"</nav>\")[1]`",
+        "enclosing function test_get_forms_do_not_get_token() spans lines 61-64"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "f9bec5f52fee47e0"
+    },
+    {
+      "id": "CR-014",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 70,
+      "end_line": 70,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_token_stable_within_session()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:70 `assert t1 == t2`",
+        "enclosing function test_token_stable_within_session() spans lines 67-70"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "722a0314763639cb"
+    },
+    {
+      "id": "CR-015",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 78,
+      "end_line": 78,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_login_rejects_missing_or_bad_token()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:78 `assert r.status_code == 400`",
+        "enclosing function test_login_rejects_missing_or_bad_token() spans lines 75-78"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "1fff67f7040fe507"
+    },
+    {
+      "id": "CR-016",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 83,
+      "end_line": 83,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_post_without_any_session_rejected()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:83 `assert r.status_code == 400`",
+        "enclosing function test_post_without_any_session_rejected() spans lines 81-83"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "1fff67f7040fe507"
+    },
+    {
+      "id": "CR-017",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 96,
+      "end_line": 97,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_profile_forged_does_not_change_email()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:96 `assert client.post(\"/profile\", data={\"email\": \"pwned@evil.com\"}).status_code == 400`",
+        "enclosing function test_profile_forged_does_not_change_email() spans lines 93-97"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "0968aea18ad19cb1"
+    },
+    {
+      "id": "CR-018",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 103,
+      "end_line": 104,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_submit_forged_creates_no_submission()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:103 `assert r.status_code == 400`",
+        "enclosing function test_submit_forged_creates_no_submission() spans lines 100-104"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "1fff67f7040fe507"
+    },
+    {
+      "id": "CR-019",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 110,
+      "end_line": 111,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_join_team_forged_rejected()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:110 `assert r.status_code == 400`",
+        "enclosing function test_join_team_forged_rejected() spans lines 107-111"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "1fff67f7040fe507"
+    },
+    {
+      "id": "CR-020",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 116,
+      "end_line": 119,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_admin_actions_forged_rejected()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:116 `assert client.post(\"/manage/announcement\", data={\"title\": \"x\", \"body\": \"y\"}).status_code == 400`",
+        "enclosing function test_admin_actions_forged_rejected() spans lines 114-119"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "a5921059030ea3ce"
+    },
+    {
+      "id": "CR-021",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 126,
+      "end_line": 126,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_other_unsafe_methods_checked()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:126 `assert r.status_code in (400, 405)`",
+        "enclosing function test_other_unsafe_methods_checked() spans lines 123-126"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "78a00df432da56b7"
+    },
+    {
+      "id": "CR-022",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 133,
+      "end_line": 134,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_valid_token_accepted_in_form()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:133 `assert r.status_code == 302`",
+        "enclosing function test_valid_token_accepted_in_form() spans lines 130-134"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "523afaca4e8ea87b"
+    },
+    {
+      "id": "CR-023",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 140,
+      "end_line": 140,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_valid_token_accepted_in_header()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:140 `assert r.status_code == 302`",
+        "enclosing function test_valid_token_accepted_in_header() spans lines 137-140"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "523afaca4e8ea87b"
+    },
+    {
+      "id": "CR-024",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 145,
+      "end_line": 146,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_valid_submit_with_token_works()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:145 `assert client.post(\"/submit/1\", data={\"flag\": \"flag{cookie_crumbs}\", \"csrf_token\": t}).status_code == 302`",
+        "enclosing function test_valid_submit_with_token_works() spans lines 143-146"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "6ecd338b0165b7e3"
+    },
+    {
+      "id": "CR-025",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 155,
+      "end_line": 156,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_multipart_upload_accepts_token()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:155 `assert r.status_code == 302`",
+        "enclosing function test_multipart_upload_accepts_token() spans lines 149-156"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "523afaca4e8ea87b"
+    },
+    {
+      "id": "CR-026",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 165,
+      "end_line": 165,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_token_from_other_session_rejected()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:165 `assert r.status_code == 400`",
+        "enclosing function test_token_from_other_session_rejected() spans lines 160-165"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "1fff67f7040fe507"
+    },
+    {
+      "id": "CR-027",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 171,
+      "end_line": 171,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_token_rotates_on_login()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:171 `assert pre != post`",
+        "enclosing function test_token_rotates_on_login() spans lines 168-171"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "59bfca7c4b7302df"
+    },
+    {
+      "id": "CR-028",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 177,
+      "end_line": 177,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_old_token_invalid_after_login()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:177 `assert client.post(\"/profile\", data={\"email\": \"a@a\", \"csrf_token\": pre}).status_code == 400`",
+        "enclosing function test_old_token_invalid_after_login() spans lines 174-177"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "351a7474eb9f4144"
+    },
+    {
+      "id": "CR-029",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 190,
+      "end_line": 191,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_logout_get_not_allowed()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:190 `assert client.get(\"/logout\").status_code == 405`",
+        "enclosing function test_logout_get_not_allowed() spans lines 188-191"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "cc986591fa934404"
+    },
+    {
+      "id": "CR-030",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 196,
+      "end_line": 197,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_logout_forged_post_keeps_session()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:196 `assert client.post(\"/logout\").status_code == 400`",
+        "enclosing function test_logout_forged_post_keeps_session() spans lines 194-197"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "081702bf680f097b"
+    },
+    {
+      "id": "CR-031",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 202,
+      "end_line": 204,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_logout_with_token_clears_session()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:202 `assert client.post(\"/logout\", data={\"csrf_token\": t}).status_code == 302`",
+        "enclosing function test_logout_with_token_clears_session() spans lines 200-204"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "169c36b3988e057b"
+    },
+    {
+      "id": "CR-032",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 211,
+      "end_line": 211,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_get_requests_need_no_token()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:211 `assert client.get(path).status_code == 200`",
+        "enclosing function test_get_requests_need_no_token() spans lines 208-211"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "a9e296706434ac94"
+    },
+    {
+      "id": "CR-033",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 216,
+      "end_line": 216,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_token_is_long_and_random()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:216 `assert len(tokens) == 5 and all(len(t) >= 32 for t in tokens)`",
+        "enclosing function test_token_is_long_and_random() spans lines 214-216"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "930ab9377bf3062f"
+    },
+    {
+      "id": "CR-034",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_csrf.py",
+      "line": 222,
+      "end_line": 222,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_token_not_reflected_in_urls()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_csrf.py:222 `assert \"csrf_token=\" not in r.get_data(as_text=True)`",
+        "enclosing function test_token_not_reflected_in_urls() spans lines 219-222"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "7659873236441be8"
+    },
+    {
+      "id": "CR-035",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_regression.py",
+      "line": 61,
+      "end_line": 64,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_f3_player_cannot_make_themselves_admin()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_regression.py:61 `assert client.get(\"/manage\").status_code == 403`",
+        "enclosing function test_f3_player_cannot_make_themselves_admin() spans lines 59-64"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "22358f20fc8a8a65"
+    },
+    {
+      "id": "CR-036",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_regression.py",
+      "line": 89,
+      "end_line": 89,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_f5_own_team_and_admin_can_read_activity()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_regression.py:89 `assert client.get(\"/api/team/1/activity\").status_code == 200`",
+        "enclosing function test_f5_own_team_and_admin_can_read_activity() spans lines 87-92"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "d9c96db3d13b296e"
+    },
+    {
+      "id": "CR-037",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_regression.py",
+      "line": 92,
+      "end_line": 92,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_f5_own_team_and_admin_can_read_activity()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_regression.py:92 `assert client.get(\"/api/team/1/activity\").status_code == 200`",
+        "enclosing function test_f5_own_team_and_admin_can_read_activity() spans lines 87-92"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "d9c96db3d13b296e"
+    },
+    {
+      "id": "CR-038",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_regression.py",
+      "line": 212,
+      "end_line": 212,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_profile_email_update_still_works()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_regression.py:212 `assert query(\"SELECT email FROM users WHERE username='omar'\")[0][0] == \"new@cyberrange.local\"`",
+        "enclosing function test_profile_email_update_still_works() spans lines 209-212"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "31653ba415bc204c"
+    },
+    {
+      "id": "CR-039",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_regression.py",
+      "line": 217,
+      "end_line": 217,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_admin_and_author_can_open_manage()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_regression.py:217 `assert client.get(\"/manage\").status_code == 200`",
+        "enclosing function test_admin_and_author_can_open_manage() spans lines 215-220"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "172e683b094afed2"
+    },
+    {
+      "id": "CR-040",
+      "title": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code",
+      "file": "tests/test_regression.py",
+      "line": 220,
+      "end_line": 220,
+      "severity": "Info",
+      "confidence": "Low",
+      "confidence_reason": "single scanner report without a confirmed data flow",
+      "category": "Informational scanner note",
+      "cwe": "CWE-703",
+      "stride": {
+        "category": "Not mapped",
+        "reasoning": "This is a hygiene note rather than an exploitable weakness: no attacker-controlled data reaches a dangerous operation on the reported line, so there is no STRIDE category to assign."
+      },
+      "validation": {
+        "verdict": "informational",
+        "notes": "Scanner hygiene note; no attacker-controlled data reaches the reported line.",
+        "function": "test_admin_and_author_can_open_manage()",
+        "sources": []
+      },
+      "evidence": [
+        "tests/test_regression.py:220 `assert client.get(\"/manage\").status_code == 200`",
+        "enclosing function test_admin_and_author_can_open_manage() spans lines 215-220"
+      ],
+      "impact": "No direct security impact on its own.",
+      "remediation": "No action required; keep it visible for context.",
+      "scanner_refs": [
+        {
+          "scanner": "bandit",
+          "rule": "B101",
+          "message": "Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.",
+          "severity": "LOW"
+        }
+      ],
+      "review_status": "No action required (informational)",
+      "fingerprint": "172e683b094afed2"
+    }
+  ],
+  "suppressed": [],
+  "out_of_scope": {
+    "count": 73,
+    "items": [
+      {
+        "scanner": "bandit",
+        "rule": "B106",
+        "file": "tests/conftest.py",
+        "line": 42
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B404",
+        "file": "tests/test_regression.py",
+        "line": 10
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 42
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 49
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 55
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 56
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 70
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 77
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 78
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 79
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 84
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 99
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 101
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 107
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 109
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 110
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 111
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 115
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 117
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 121
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 126
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 128
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B603",
+        "file": "tests/test_regression.py",
+        "line": 134
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 144
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 145
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 146
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 150
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B105",
+        "file": "tests/test_regression.py",
+        "line": 150
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 156
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 157
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 162
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 176
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 177
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 183
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 189
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 190
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 196
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 197
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 206
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 226
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 243
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 244
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 254
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 267
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 268
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 286
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 287
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 293
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 299
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 300
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 307
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 308
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 309
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 316
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 317
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 325
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 326
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 333
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 334
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 346
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 352
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 354
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 356
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 358
+      },
+      {
+        "scanner": "bandit",
+        "rule": "B101",
+        "file": "tests/test_regression.py",
+        "line": 360
+      },
+      {
+        "scanner": "semgrep",
+        "rule": "home.runner.work.CyberRange.CyberRange.security_agent.rules.cyberrange-path-traversal",
+        "file": "app.py",
+        "line": 290
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2026-1377",
+        "file": "requirements.txt",
+        "line": 1
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2026-2151",
+        "file": "requirements.txt",
+        "line": 1
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2026-2046",
+        "file": "requirements.txt",
+        "line": 2
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2026-2044",
+        "file": "requirements.txt",
+        "line": 2
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2026-2320",
+        "file": "requirements.txt",
+        "line": 2
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2026-4312",
+        "file": "requirements.txt",
+        "line": 2
+      },
+      {
+        "scanner": "pip-audit",
+        "rule": "PYSEC-2026-1845",
+        "file": "requirements.txt",
+        "line": 3
+      }
+    ]
+  },
+  "not_scanned": [],
+  "human_review": {
+    "required": true,
+    "status": "pending",
+    "reviewer": null,
+    "reviewed_at": null
+  }
+}
