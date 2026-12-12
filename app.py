@@ -1,4 +1,4 @@
-import os, sqlite3, secrets, html
+import os, re, sqlite3, secrets, html
 esc=lambda v: html.escape(str(v))
 from functools import wraps
 from flask import Flask, g, request, session, redirect, url_for, flash, jsonify, abort, send_file, render_template_string, current_app
@@ -21,16 +21,44 @@ a{color:#65d6c5;margin-right:12px} input,textarea,select{display:block;margin:8p
 button{padding:10px 16px;background:#55cdbb;border:0;border-radius:5px;cursor:pointer}
 .card{background:#1b293a;border:1px solid #30445c;padding:18px;border-radius:10px;margin:12px 0}
 small,.muted{color:#a9b7c8}.flash{background:#493c22;padding:10px;margin:10px 0}
+.linkbtn{background:none;color:#65d6c5;padding:0;border-radius:0}
 table{width:100%;border-collapse:collapse}td,th{padding:10px;border-bottom:1px solid #34475e;text-align:left}
 </style></head><body>
-<nav><a href="/dashboard">CyberRange</a><a href="/profile">Profile</a><a href="/logout">Logout</a></nav>
+<nav><a href="/dashboard">CyberRange</a><a href="/profile">Profile</a><form method="post" action="/logout" style="display:inline"><button class="linkbtn">Logout</button></form></nav>
 {% for m in get_flashed_messages() %}<div class="flash">{{m}}</div>{% endfor %}
 {{ body|safe }}
 </body></html>
 """
 
+
+CSRF_FIELD = "csrf_token"
+CSRF_HEADER = "X-CSRFToken"
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+_POST_FORM = re.compile(r"<form\b(?=[^>]*\bmethod\s*=\s*[\"']?post\b)[^>]*>", re.I)
+
+def csrf_token():
+    """Per-session random token, created on first use."""
+    if "_csrf" not in session:
+        session["_csrf"] = secrets.token_urlsafe(32)
+    return session["_csrf"]
+
+@app.before_request
+def csrf_protect():
+    if request.method in SAFE_METHODS:
+        return
+    sent = request.form.get(CSRF_FIELD) or request.headers.get(CSRF_HEADER) or ""
+    expected = session.get("_csrf", "")
+    if not expected or not secrets.compare_digest(sent.encode(), expected.encode()):
+        abort(400, description="Invalid or missing CSRF token. Reload the page and try again.")
+
+def add_csrf(html_text):
+    """Insert the hidden token field into every POST form in the rendered page."""
+    field = f'<input type="hidden" name="{CSRF_FIELD}" value="{csrf_token()}">'
+    return _POST_FORM.sub(lambda m: m.group(0) + field, html_text)
+
 def page(body, **kwargs):
-    return render_template_string(LAYOUT, body=render_template_string(body, **kwargs) if kwargs else body)
+    inner = render_template_string(body, **kwargs) if kwargs else body
+    return add_csrf(render_template_string(LAYOUT, body=inner))
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE, email TEXT UNIQUE,
@@ -129,12 +157,13 @@ def register():
             cur=db().execute("INSERT INTO users(username,email,password_hash) VALUES(?,?,?)",
                 (username,email,generate_password_hash(password)))
             db().commit()
+            session.clear()
             session["user_id"]=cur.lastrowid
             return redirect("/dashboard")
         except Exception:
             flash("Registration failed."); return redirect("/register")
     return page("""<h1>Create player account</h1><form method=post>
-      Username<input name=username><Email><input name=email><label>Password</label><input name=password type=password>
+      Username<input name=username><label>Email</label><input name=email><label>Password</label><input name=password type=password>
       <button>Create account</button></form>""")
 
 @app.route("/login", methods=["GET","POST"])
@@ -147,6 +176,7 @@ def login():
     "SELECT * FROM users WHERE username = ? OR email = ?", (identity, identity)
 ).fetchone()
         if user and check_password_hash(user["password_hash"],password):
+            session.clear()
             session["user_id"]=user["id"]; session["role"]=user["role"]
             return redirect("/dashboard")
         flash("Invalid credentials.")
@@ -155,9 +185,9 @@ def login():
       <label>Password</label><input name=password type=password><button>Sign in</button></form>
       <a href=/register>Register</a>""")
 
-@app.route("/logout")
+@app.route("/logout", methods=["POST"])
 def logout():
-    session.pop("user_id",None)
+    session.clear()
     return redirect("/login")
 
 @app.route("/dashboard")
