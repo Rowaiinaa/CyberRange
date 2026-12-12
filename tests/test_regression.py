@@ -13,6 +13,7 @@ import sys
 import pytest
 
 from app import app
+from conftest import post_with_csrf
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OLD_DEFAULT_KEY = "cyberrange-dev-secret-change-me"
@@ -29,12 +30,12 @@ def query(sql, args=()):
 
 
 def submit(client, challenge_id, flag):
-    return client.post(f"/submit/{challenge_id}", data={"flag": flag}, follow_redirects=True)
+    return post_with_csrf(client, f"/submit/{challenge_id}", data={"flag": flag}, follow_redirects=True)
 
 
 @pytest.mark.parametrize("payload", ["a'", "' OR '1'='1", "admin'--"])
 def test_f1_login_sql_injection_is_not_possible(client, payload):
-    r = client.post("/login", data={"identity": payload, "password": "wrong"})
+    r = post_with_csrf(client, "/login", data={"identity": payload, "password": "wrong"})
     assert r.status_code == 200, "quote in login must not crash the app"
     assert b"Invalid credentials" in r.data
     with client.session_transaction() as s:
@@ -58,7 +59,7 @@ def test_f2_search_injection_does_not_return_extra_rows(client, login):
 def test_f3_player_cannot_make_themselves_admin(client, login):
     login("omar")
     assert client.get("/manage").status_code == 403
-    client.post("/profile", data={"email": "omar@cyberrange.local", "role": "admin"})
+    post_with_csrf(client, "/profile", data={"email": "omar@cyberrange.local", "role": "admin"})
     assert client.get("/manage").status_code == 403
     assert query("SELECT role FROM users WHERE username='omar'")[0][0] == "player"
 
@@ -86,7 +87,7 @@ def test_f5_other_team_activity_is_forbidden(client, login):
 def test_f5_own_team_and_admin_can_read_activity(client, login):
     login("maya")  
     assert client.get("/api/team/1/activity").status_code == 200
-    client.get("/logout")
+    post_with_csrf(client, "/logout")
     login("admin")
     assert client.get("/api/team/1/activity").status_code == 200
 
@@ -162,12 +163,12 @@ def test_valid_login_redirects_to_dashboard(client, login):
 
 
 def test_wrong_password_is_rejected(client):
-    r = client.post("/login", data={"identity": "maya", "password": "nope"})
+    r = post_with_csrf(client, "/login", data={"identity": "maya", "password": "nope"})
     assert b"Invalid credentials" in r.data
 
 
 def test_login_by_email_still_works(client):
-    r = client.post("/login", data={"identity": "maya@cyberrange.local", "password": "MayaPass!2026"})
+    r = post_with_csrf(client, "/login", data={"identity": "maya@cyberrange.local", "password": "MayaPass!2026"})
     assert r.status_code == 302
 
 
@@ -199,7 +200,7 @@ def test_wrong_flag_awards_nothing(client, login):
 def test_different_teams_can_each_solve_the_same_challenge(client, login):
     login("maya")
     submit(client, 1, FLAG_COOKIE_CRUMBS)
-    client.get("/logout")
+    post_with_csrf(client, "/logout")
     login("omar")
     submit(client, 1, FLAG_COOKIE_CRUMBS)
     assert query("SELECT COUNT(*) FROM solves WHERE challenge_id=1")[0][0] == 2
@@ -207,14 +208,14 @@ def test_different_teams_can_each_solve_the_same_challenge(client, login):
 
 def test_profile_email_update_still_works(client, login):
     login("omar")
-    client.post("/profile", data={"email": "new@cyberrange.local"})
+    post_with_csrf(client, "/profile", data={"email": "new@cyberrange.local"})
     assert query("SELECT email FROM users WHERE username='omar'")[0][0] == "new@cyberrange.local"
 
 
 def test_admin_and_author_can_open_manage(client, login):
     login("admin")
     assert client.get("/manage").status_code == 200
-    client.get("/logout")
+    post_with_csrf(client, "/logout")
     login("sara")
     assert client.get("/manage").status_code == 200
 
@@ -260,7 +261,7 @@ def test_f03_upload_filename_is_sanitised(client, login, tmp_path):
     uploads, old = _use_temp_uploads(tmp_path)
     try:
         login("sara")
-        client.post("/manage/new", content_type="multipart/form-data", data={
+        post_with_csrf(client, "/manage/new", content_type="multipart/form-data", data={
             "title": "t", "category": "c", "description": "d", "points": "10",
             "flag": "flag{x}", "hint": "h", "file": (io.BytesIO(b"x"), "../evil.txt")})
         assert not (tmp_path / "evil.txt").exists()
@@ -270,11 +271,11 @@ def test_f03_upload_filename_is_sanitised(client, login, tmp_path):
 
 
 def _announce(client, title, body):
-    return client.post("/manage/announcement", data={"title": title, "body": body})
+    return post_with_csrf(client, "/manage/announcement", data={"title": title, "body": body})
 
 
 def _new_challenge(client, title, description):
-    client.post("/manage/new", data={"title": title, "category": "web", "description": description,
+    post_with_csrf(client, "/manage/new", data={"title": title, "category": "web", "description": description,
                                      "points": "10", "flag": "flag{x}", "hint": "h"})
     return query("SELECT MAX(id) FROM challenges")[0][0]
 

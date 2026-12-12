@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 
 import pytest
@@ -16,6 +17,16 @@ DEMO_PASSWORDS = {
     "omar": "OmarPass!2026",
     "sara": "SaraPass!2026",
 }
+
+
+def post_with_csrf(client, path, *, data=None, **kwargs):
+    page = client.get("/login")
+    if page.status_code == 302:
+        page = client.get("/profile")
+    assert page.status_code == 200
+    match = re.search(r'name="csrf_token" value="([^"]+)"', page.get_data(as_text=True))
+    assert match, "CSRF token missing from form"
+    return client.post(path, data={**(data or {}), "csrf_token": match.group(1)}, **kwargs)
 
 
 @pytest.fixture
@@ -46,9 +57,12 @@ def login(client):
     """login("maya") signs in as a demo user and returns the response."""
 
     def _login(username):
-        return client.post(
-            "/login",
+        response = post_with_csrf(
+            client, "/login",
             data={"identity": username, "password": DEMO_PASSWORDS[username]},
         )
+
+        assert response.status_code == 302 and response.headers["Location"].endswith("/dashboard")
+        return response
 
     return _login
