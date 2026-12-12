@@ -345,8 +345,8 @@ def test_f06_team_name_is_escaped(client, login):
         assert b"<script>alert(1)</script>" not in r.data, url
 
 
-def test_f06_pages_still_show_normal_content(client, login):
-    login("maya")
+def test_f06_pages_still_show_normal_content(client):
+    login(client, "maya")
     dash = client.get("/dashboard")
     assert b"Welcome to Winter CTF" in dash.data
     comp = client.get("/competition/1")
